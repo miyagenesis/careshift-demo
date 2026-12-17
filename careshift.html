@@ -113,7 +113,7 @@ textarea{width:100%;min-height:220px;border:1px solid var(--line);border-radius:
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw}
 details.todo{background:var(--ambbg);border:1px solid var(--line);border-radius:14px;padding:0 16px;margin-bottom:16px}
 details.todo summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--amb)}
-details.todo ol{margin:0 0 12px;padding-left:1.4em}details.todo li{margin:4px 0}
+details.todo .al{max-height:300px;padding-bottom:10px}details.todo ol{margin:0 0 12px;padding-left:1.4em}details.todo li{margin:4px 0}
 @media(max-width:860px){
  .app{grid-template-columns:minmax(0,1fr)}
  aside{position:sticky;top:0;height:auto;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line);z-index:10}
@@ -180,7 +180,7 @@ const joinDay=s=>{const [y,m,d]=s.join.split('/').map(Number);return (y===Y&&m==
 let cfg={e:3,d:3,l:3,n:2,bathDays:[1,2,4,5],bath:2,nurse:1,soudan:true,res:2,off:9,drive:1};
 let G=[],fixed=new Set(),locked=new Set(),seed=7,sel=null,view='shift',hist=[],undo=[],mfAt='2026/12/16 18:05';
 
-let PREV=null,PAST={},pastKey='2026-12',todoOpen=false;
+let PREV=null,PAST={},pastKey='2026-12',alOpen=false;
 const CONFIRM=[
  ['公休','作り方と法定休日の扱い（資料受領後に反映）'],
  ['KING OF TIME の取込形式','シフトを渡すときの列の並び（取込サンプルをお願いしたい）'],
@@ -317,7 +317,7 @@ function render(){
  const st=stats();
  document.getElementById('nav').innerHTML=NAV.map(([k,n])=>`<button data-v="${k}" aria-current="${view===k}"><span>${n}</span>${k==='shift'&&st.al.length?`<span class="badge">${st.al.length}</span>`:''}</button>`).join('');
  const m=document.getElementById('main');
- m.innerHTML=todoHtml()+({shift:vShift,past:vPast,reserve:vReserve,staff:vStaff,rules:vRules,kot:vKot,hist:vHist,about:vAbout})[view](st);
+ m.innerHTML=({shift:vShift,past:vPast,reserve:vReserve,staff:vStaff,rules:vRules,kot:vKot,hist:vHist,about:vAbout})[view](st);
  if(view==='shift')drawSheet();else document.getElementById('sheet').hidden=true;
 }
 
@@ -331,7 +331,8 @@ function vShift(st){
  const rows=S.map((s,i)=>`<tr><td class="nm"><div class="nmrow"><b>${esc(s.nm)}</b><span class="ot ${otCls(s.ot)}" title="今月の残業（KING OF TIME 実績）">${s.emp==='常勤'?s.ot+'h':'—'}</span></div><div class="meta">${esc(s.role)}・${s.emp}${s.emp==='常勤'?(o=>`・<span style="${o!==cfg.off?'color:var(--amb);font-weight:700':''}">公休${o}</span>`)(G[i].filter(c=>c==='休').length):''}${joinDay(s)>1&&joinDay(s)<99?`・1/${joinDay(s)}入社`:''}</div></td>${Array.from({length:ND},(_,k)=>{const d=k+1,c=G[i][d],f=fixed.has(i+'-'+d);return `<td class="${locked.has(d)?'lkc':''} ${sel&&sel.i===i&&sel.d===d?'sel':''}"><button class="c ${c==='—'?'z':SH[c]?.k||''} ${f?'f':''}" data-i="${i}" data-d="${d}" aria-label="${esc(s.nm)} 1月${d}日 ${c||'未設定'}">${c==='休'?'休':c||''}</button></td>`}).join('')}</tr>`).join('');
  const sr=(lab,fn,cls)=>`<tr class="sum"><td class="nm">${lab}</td>${Array.from({length:ND},(_,k)=>{const d=k+1,[v,state]=fn(days[d],d);return `<td class="${state||''}">${v}</td>`}).join('')}</tr>`;
  const req=(k)=>(x)=>[x[k],x[k]<cfg[k]?'bad':''];
- return `<h1>シフト表 2027年1月</h1>
+ return `<details class="todo" id="alerts" ${alOpen?'open':''}><summary>要対応アラート（${al.length}件）</summary>${al.length?`<ul class="al">${al.map(a=>`<li data-goto="${a.d??''}"><span class="dot ${a.lv===1?'m':''}"></span><span>${esc(a.t)}</span></li>`).join('')}</ul>`:'<p class="empty">アラートはありません。</p>'}</details>
+ <h1>シフト表 2027年1月</h1>
  <p class="sub">自動作成 → 問題ない日をロック → 残りを再作成、を繰り返して仕上げます。確定後の大きな変更は「指定日以降を再作成」で対応します。</p>
  <div class="bar">
   <button class="btn pri" id="b-gen">ロックしていない日を再作成</button>
@@ -355,10 +356,7 @@ function vShift(st){
  ${sr('予備要員',x=>[x.res.length,cfg.res?(x.res.length===0?'bad':x.res.length<cfg.res?'mid':''):''])}
  </tbody></table></div></div>
  <div class="legend">${Object.entries(SH).map(([c,v])=>`<span><i class="sw c ${v.k}" style="display:inline-block"></i>${c} ${v.t}</span>`).join('')}<span><i class="sw" style="background:var(--ac);border-radius:50%;width:8px;height:8px"></i>固定セル（再作成しても変えない）</span><span><span class="ot hi">30h</span>残業30時間以上</span></div>
- <div class="two" style="margin-top:16px">
-  <div class="card"><h2>要対応アラート（${al.length}件）</h2>${al.length?`<ul class="al">${al.map(a=>`<li data-goto="${a.d??''}"><span class="dot ${a.lv===1?'m':''}"></span><span>${esc(a.t)}</span></li>`).join('')}</ul>`:'<p class="empty">アラートはありません。</p>'}</div>
-  <div class="card">${resPanel(sel?.d??17,days)}</div>
- </div>`;
+ <div class="card" style="margin-top:16px">${resPanel(sel?.d??17,days)}</div>`;
 }
 function resPanel(d,days){
  const r=reserves(d);
@@ -368,9 +366,6 @@ function resPanel(d,days){
  ${r.length?`<ol class="rk">${r.map((x,k)=>`<li><span class="num">${k+1}</span><span>${esc(x.s.nm)}<br><span class="meta">${esc(x.s.role)}・自宅から${x.s.km}km</span></span><span class="ot ${otCls(x.s.ot)}">${x.s.emp==='常勤'?'残業'+x.s.ot+'h':'パート'}</span></li>`).join('')}</ol>`:`<p class="empty" style="color:var(--warn)">予備要員がいません。欠員が出ると基準を満たせません。</p>`}
  <div class="row" style="justify-content:flex-start"><select id="absent" aria-label="欠勤する職員"><option value="">急な欠勤が出た職員を選択</option>${working.map(x=>`<option value="${x.i}">${esc(x.s.nm)}（${x.c}）</option>`).join('')}</select>
  <button class="btn pri" id="b-absent" data-d="${d}" ${r.length?'':'disabled'}>欠勤を登録して予備1位を割当</button></div>`;
-}
-function todoHtml(){
- return `<details class="todo" id="todo" ${todoOpen?'open':''}><summary>要確認事項（${CONFIRM.length}件）</summary><ol>${CONFIRM.map(([a,b])=>`<li><b>${esc(a)}</b>：${esc(b)}</li>`).join('')}</ol></details>`;
 }
 function vPast(){
  const P=PAST[pastKey],keys=Object.keys(PAST).sort().reverse(),nd=P.nd;
@@ -446,7 +441,7 @@ function vAbout(){
  <li>KING OF TIME のスケジュール取込用データの出力</li>
  <li>過去のシフトの参照：過去月の閲覧と、前月の同じ曜日の勤務の表示。前月末の勤務を今月の作成に引き継ぎ</li>
  <li>変更履歴</li>
- <li>要確認事項を画面の最上部に折りたたみで表示</li></ul></div>
+ <li>要対応アラートを、シフト表の最上部に折りたたみで表示</li></ul></div>
  <div class="card"><h2>外した機能</h2><p class="hint" style="margin-top:0">既存システムで運用中のため、二重運用を避けて外しました。</p><ul class="del">
  <li>出退勤の打刻（KING OF TIME）</li><li>有給・休暇・時間外の申請と承認（KING OF TIME）</li><li>希望休の申請（希望休は受け付けない運用のため）</li><li>職員マイページ</li><li>給与計算・給与ソフト連携（マネーフォワード）</li><li>勤怠実績・修正、日報</li></ul></div>
  <div class="card"><h2>今後の確認事項</h2><ul>${CONFIRM.map(([a,b])=>`<li>${esc(a)}：${esc(b)}</li>`).join('')}</ul>
@@ -496,7 +491,7 @@ document.addEventListener('change',e=>{
  else if(t.id==='soud'){cfg.soudan=t.checked;render()}
 });
 
-document.addEventListener('toggle',e=>{if(e.target.id==='todo')todoOpen=e.target.open},true);
+document.addEventListener('toggle',e=>{if(e.target.id==='alerts')alOpen=e.target.open},true);
 // 初期状態：作成済みで1/1〜1/7をロック、有給を固定
 G=S.map(()=>Array(ND+1).fill(''));
 PAID.forEach(([i,d])=>{G[i][d]='有';fixed.add(i+'-'+d)});
