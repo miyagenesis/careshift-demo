@@ -174,7 +174,7 @@ const S=[
 ].map(r=>({id:r[0],nm:r[1],role:r[2],emp:r[3],ok:new Set([...r[4]]),bath:!!r[5],drive:!!r[6],q:r[7],join:r[8],km:r[9],ot:r[10]}));
 const joinDay=s=>{const [y,m,d]=s.join.split('/').map(Number);return (y===Y&&m===M+1)?d:((y>Y||(y===Y&&m>M+1))?99:1)};
 
-let cfg={e:3,d:3,l:3,n:2,bathDays:[1,2,4,5],bath:2,nurse:1,soudan:true,res:2,off:9};
+let cfg={e:3,d:3,l:3,n:2,bathDays:[1,2,4,5],bath:2,nurse:1,soudan:true,res:2,off:9,drive:1};
 let G=[],fixed=new Set(),locked=new Set(),seed=7,sel=null,view='shift',hist=[],undo=[],mfAt='2026/12/16 18:05';
 
 const now=()=>{const t=new Date();return `${t.getMonth()+1}/${t.getDate()} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`};
@@ -234,6 +234,8 @@ function gen(fromDay,label){
   const bathDay=cfg.bathDays.includes(w);
   const bathCnt=()=>S.filter((s,i)=>s.bath&&isDay(G[i][d])).length;
   if(bathDay&&bathCnt()<cfg.bath)take('早',cfg.bath-bathCnt(),f=>f.s.bath&&f.s.role!=='看護師');
+  const driveCnt=()=>S.filter((s,i)=>s.drive&&['早','日','短'].includes(G[i][d])).length;
+  if(cfg.drive&&driveCnt()<cfg.drive)take('日',cfg.drive-driveCnt(),f=>f.s.drive&&!/看護/.test(f.s.role));
   take('早',cfg.e-cnt('早'),f=>!/看護|相談/.test(f.s.role));
   take('遅',cfg.l-cnt('遅'),f=>!/相談/.test(f.s.role));
   const dayCnt=()=>cnt('日')+cnt('短');
@@ -256,10 +258,11 @@ function stats(){
   const c=x=>col.filter(v=>v===x).length;
   const dayc=c('日')+c('短');
   const bath=S.filter((s,i)=>s.bath&&['早','日','短'].includes(col[i])).length;
+  const drv=S.filter((s,i)=>s.drive&&['早','日','短'].includes(col[i])).length;
   const nurse=S.filter((s,i)=>/看護/.test(s.role)&&['早','日','遅','短'].includes(col[i])).length;
   const soud=S.some((s,i)=>s.role==='生活相談員'&&SH[col[i]]?.w);
   const res=reserves(d);
-  days[d]={e:c('早'),d:dayc,l:c('遅'),n:c('夜'),bath,nurse,soud,res,bathDay:cfg.bathDays.includes(w),wk:w>0&&w<6&&!HOL[d]};
+  days[d]={drv,e:c('早'),d:dayc,l:c('遅'),n:c('夜'),bath,nurse,soud,res,bathDay:cfg.bathDays.includes(w),wk:w>0&&w<6&&!HOL[d]};
  }
  const al=[];
  for(let d=1;d<=ND;d++){const x=days[d],lb=`1/${d}（${WK[wd(d)]}）`;
@@ -267,6 +270,7 @@ function stats(){
   if(x.nurse<cfg.nurse)al.push({d,lv:2,t:`${lb} 看護職員の配置がありません`});
   if(cfg.soudan&&x.wk&&!x.soud)al.push({d,lv:2,t:`${lb} 生活相談員の配置がありません`});
   if(x.bathDay&&x.bath<cfg.bath)al.push({d,lv:2,t:`${lb} 入浴介助可の職員が${cfg.bath-x.bath}名不足（入浴日）`});
+  if(x.drv<cfg.drive)al.push({d,lv:2,t:`${lb} 送迎可の職員が${cfg.drive-x.drv}名不足`});
   if(cfg.res&&x.res.length===0)al.push({d,lv:1,t:`${lb} 予備要員が0名。欠員が出ると回りません`});
  }
  S.forEach((s,i)=>{if(s.emp!=='常勤')return;const o=G[i].filter(c=>c==='休').length;if(o!==cfg.off)al.push({d:null,lv:1,t:`${s.nm}さん：公休が${o}日（基準${cfg.off}日）。手作業で調整してください`})});
@@ -318,6 +322,7 @@ function vShift(st){
  ${sr('早番',req('e'))}${sr('日中（日勤＋短時間）',req('d'))}${sr('遅番',req('l'))}${sr('夜勤',req('n'))}
  ${sr('看護職員',x=>[x.nurse,x.nurse<cfg.nurse?'bad':''])}
  ${sr('入浴介助可（日中）',x=>[x.bathDay?x.bath:'·',x.bathDay&&x.bath<cfg.bath?'bad':''])}
+ ${sr('送迎可（日中）',x=>[x.drv,x.drv<cfg.drive?'bad':''])}
  ${sr('生活相談員',x=>[x.wk?(x.soud?'○':'×'):'·',cfg.soudan&&x.wk&&!x.soud?'bad':''])}
  ${sr('予備要員',x=>[x.res.length,cfg.res?(x.res.length===0?'bad':x.res.length<cfg.res?'mid':''):''])}
  </tbody></table></div></div>
@@ -360,7 +365,7 @@ function vRules(){
  <div class="set">
  ${stepper('e','早番','07:00–16:00')}${stepper('d','日中','日勤＋短時間の合計')}${stepper('l','遅番','12:00–21:00')}${stepper('n','夜勤','16:30–翌09:30',1,4)}
  ${stepper('nurse','看護職員（日中）','毎日の最低配置',0,3)}${stepper('bath','入浴介助可（入浴日の日中）','入浴介助スキルを持つ職員',0,5)}
- ${stepper('res','予備要員の枠','1日あたり。0名の日は赤く表示',0,3)}${stepper('off','常勤の公休日数','1か月あたり（法定休日の扱いは資料受領後に反映）',6,12)}
+ ${stepper('drive','送迎可（日中）','送迎スキルを持つ職員の毎日の最低配置',0,3)}${stepper('res','予備要員の枠','1日あたり。0名の日は赤く表示',0,3)}${stepper('off','常勤の公休日数','1か月あたり（法定休日の扱いは資料受領後に反映）',6,12)}
  <div class="card"><b>入浴日</b><div class="row" style="justify-content:flex-start;margin-top:6px">${WK.map((w,k)=>`<label class="tg" style="margin-right:6px"><input type="checkbox" data-bd="${k}" ${cfg.bathDays.includes(k)?'checked':''}>${w}</label>`).join('')}</div></div>
  <div class="card"><b>生活相談員</b><label class="tg"><input type="checkbox" id="soud" ${cfg.soudan?'checked':''}>平日は1名以上配置する</label></div>
  </div>`;
@@ -390,6 +395,7 @@ function vAbout(){
  <li>予備要員：各日に1〜2名を優先順で選出。0名の日は赤で表示します</li>
  <li>欠勤時の自動割当：予備1位をその枠に入れます</li>
  <li>残業時間の表示：KING OF TIME の実績を表示し、多い職員は割当の優先度を下げます（30時間以上は赤）</li>
+ <li>送迎スキル：送迎可の職員を毎日の日中に最低人数配置（配置基準で変更可）</li>
  <li>職員情報はマネーフォワード人事管理から取込。本システムでの設定は勤務帯とスキル（入浴・送迎）のみ</li>
  <li>月途中の入社日を反映（入社前は勤務を入れません）</li>
  <li>配置基準：看護職員・生活相談員・入浴日の入浴介助可人数</li>
