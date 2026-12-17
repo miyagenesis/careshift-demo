@@ -111,6 +111,9 @@ textarea{width:100%;min-height:220px;border:1px solid var(--line);border-radius:
 .chg li{margin:4px 0}
 .del li{color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw}
+details.todo{background:var(--ambbg);border:1px solid var(--line);border-radius:14px;padding:0 16px;margin-bottom:16px}
+details.todo summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--amb)}
+details.todo ol{margin:0 0 12px;padding-left:1.4em}details.todo li{margin:4px 0}
 @media(max-width:860px){
  .app{grid-template-columns:minmax(0,1fr)}
  aside{position:sticky;top:0;height:auto;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line);z-index:10}
@@ -138,8 +141,8 @@ textarea{width:100%;min-height:220px;border:1px solid var(--line);border-radius:
 
 <script>
 {
-const Y=2027,M=0,ND=31;
-const HOL={1:'元日',11:'成人の日'};
+let Y=2027,M=0,ND=31;
+let HOL={1:'元日',11:'成人の日'};
 const WK=['日','月','火','水','木','金','土'];
 const wd=d=>new Date(Y,M,d).getDay();
 const SH={早:{k:'e',t:'07:00–16:00',w:1},日:{k:'d',t:'09:00–18:00',w:1},遅:{k:'l',t:'12:00–21:00',w:1},夜:{k:'n',t:'16:30–翌09:30',w:1},短:{k:'s',t:'09:00–14:00',w:1},明:{k:'a',t:'夜勤明け',w:0},休:{k:'r',t:'公休',w:0},有:{k:'p',t:'有給（KOT承認済み）',w:0},欠:{k:'x',t:'欠勤',w:0}};
@@ -177,6 +180,17 @@ const joinDay=s=>{const [y,m,d]=s.join.split('/').map(Number);return (y===Y&&m==
 let cfg={e:3,d:3,l:3,n:2,bathDays:[1,2,4,5],bath:2,nurse:1,soudan:true,res:2,off:9,drive:1};
 let G=[],fixed=new Set(),locked=new Set(),seed=7,sel=null,view='shift',hist=[],undo=[],mfAt='2026/12/16 18:05';
 
+let PREV=null,PAST={},pastKey='2026-12',todoOpen=false;
+const CONFIRM=[
+ ['公休','作り方と法定休日の扱い（資料受領後に反映）'],
+ ['KING OF TIME の取込形式','シフトを渡すときの列の並び（取込サンプルをお願いしたい）'],
+ ['KING OF TIME からの読み込み','承認済み有給・残業時間を取る方式（自動のAPI／CSV）と、APIの利用可否'],
+ ['マネーフォワード人事管理の資格','資格の取込方法（項目名・出力方法）'],
+ ['追加条件','訪問ルートなど。現場ヒアリングの日程を決める'],
+ ['全事業所ボード','必要かどうか'],
+ ['送迎の日中の最低人数','いまは1名で仮置き'],
+ ['過去のシフトの取込元','KING OF TIME の実績か、既存の表（Excel等）か']
+];
 const now=()=>{const t=new Date();return `${t.getMonth()+1}/${t.getDate()} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`};
 const log=m=>hist.unshift({t:now(),m});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -191,6 +205,7 @@ function gen(fromDay,label){
  rs=seed;
  if(!G.length)G=S.map(()=>Array(ND+1).fill(''));
  const keep=d=>locked.has(d)||d<fromDay;
+ const back=(i,d,k)=>{const dd=d-k;return dd>=1?G[i][dd]:(PREV?PREV.G[i][PREV.nd+dd]:'')};
  for(let i=0;i<S.length;i++)for(let d=1;d<=ND;d++)if(!keep(d)&&!fixed.has(i+'-'+d))G[i][d]='';
  const tgt=s=>s.emp==='常勤'?ND-cfg.off:14;
  for(let d=1;d<=ND;d++){
@@ -200,10 +215,10 @@ function gen(fromDay,label){
   S.forEach((s,i)=>{
    if(fixed.has(i+'-'+d))return;
    if(d<joinDay(s)){G[i][d]='—';return}
-   const p1=G[i][d-1]||'',p2=G[i][d-2]||'';
+   const p1=back(i,d,1)||'',p2=back(i,d,2)||'';
    if(p1==='夜'){G[i][d]='明';return}
    if(p1==='明'&&p2==='夜'){G[i][d]='休';return}
-   let run=0;for(let k=d-1;k>=1&&SH[G[i][k]]?.w;k--)run++;
+   let run=0;for(let k=1;k<=7&&SH[back(i,d,k)]?.w;k++)run++;
    const left=ND-d+1;
    // 残りの日に固定済みの公休があれば数に入れる
    const offFix=G[i].slice(d+1).filter((c,k)=>c==='休'&&fixed.has(i+'-'+(d+1+k))).length;
@@ -251,6 +266,19 @@ function gen(fromDay,label){
  log(label);
 }
 
+function genMonth(y,m,nd,hol,sd,prev){
+ const sv={Y,M,ND,HOL,G,fixed,locked,seed,PREV,hist,rs};
+ Y=y;M=m;ND=nd;HOL=hol;G=S.map(()=>Array(ND+1).fill(''));fixed=new Set();locked=new Set();seed=sd;PREV=prev;hist=[];
+ gen(1,'');
+ const out={y,m,nd,hol,G};
+ ({Y,M,ND,HOL,G,fixed,locked,seed,PREV,hist,rs}=sv);
+ return out;
+}
+function buildPasts(){
+ PAST['2026-11']=genMonth(2026,10,30,{3:'文化の日',23:'勤労感謝の日'},11,null);
+ PAST['2026-12']=genMonth(2026,11,31,{},23,PAST['2026-11']);
+ PREV=PAST['2026-12'];
+}
 function stats(){
  const days=[];
  for(let d=1;d<=ND;d++){
@@ -284,12 +312,12 @@ function reserves(d){
  return out.slice(0,cfg.res);
 }
 
-const NAV=[['shift','シフト表'],['reserve','予備要員'],['staff','職員マスタ'],['rules','配置基準'],['kot','KOT出力'],['hist','変更履歴'],['about','今回の更新内容']];
+const NAV=[['shift','シフト表'],['past','過去のシフト'],['reserve','予備要員'],['staff','職員マスタ'],['rules','配置基準'],['kot','KOT出力'],['hist','変更履歴'],['about','今回の更新内容']];
 function render(){
  const st=stats();
  document.getElementById('nav').innerHTML=NAV.map(([k,n])=>`<button data-v="${k}" aria-current="${view===k}"><span>${n}</span>${k==='shift'&&st.al.length?`<span class="badge">${st.al.length}</span>`:''}</button>`).join('');
  const m=document.getElementById('main');
- m.innerHTML=({shift:vShift,reserve:vReserve,staff:vStaff,rules:vRules,kot:vKot,hist:vHist,about:vAbout})[view](st);
+ m.innerHTML=todoHtml()+({shift:vShift,past:vPast,reserve:vReserve,staff:vStaff,rules:vRules,kot:vKot,hist:vHist,about:vAbout})[view](st);
  if(view==='shift')drawSheet();else document.getElementById('sheet').hidden=true;
 }
 
@@ -340,6 +368,22 @@ function resPanel(d,days){
  ${r.length?`<ol class="rk">${r.map((x,k)=>`<li><span class="num">${k+1}</span><span>${esc(x.s.nm)}<br><span class="meta">${esc(x.s.role)}・自宅から${x.s.km}km</span></span><span class="ot ${otCls(x.s.ot)}">${x.s.emp==='常勤'?'残業'+x.s.ot+'h':'パート'}</span></li>`).join('')}</ol>`:`<p class="empty" style="color:var(--warn)">予備要員がいません。欠員が出ると基準を満たせません。</p>`}
  <div class="row" style="justify-content:flex-start"><select id="absent" aria-label="欠勤する職員"><option value="">急な欠勤が出た職員を選択</option>${working.map(x=>`<option value="${x.i}">${esc(x.s.nm)}（${x.c}）</option>`).join('')}</select>
  <button class="btn pri" id="b-absent" data-d="${d}" ${r.length?'':'disabled'}>欠勤を登録して予備1位を割当</button></div>`;
+}
+function todoHtml(){
+ return `<details class="todo" id="todo" ${todoOpen?'open':''}><summary>要確認事項（${CONFIRM.length}件）</summary><ol>${CONFIRM.map(([a,b])=>`<li><b>${esc(a)}</b>：${esc(b)}</li>`).join('')}</ol></details>`;
+}
+function vPast(){
+ const P=PAST[pastKey],keys=Object.keys(PAST).sort().reverse(),nd=P.nd;
+ const w=d=>new Date(P.y,P.m,d).getDay(),isH=d=>w(d)===0||!!P.hol[d];
+ const head=Array.from({length:nd},(_,k)=>{const d=k+1;return `<th><span class="${isH(d)?'hol':''}">${d}</span><span class="wk ${isH(d)?'hol':''}">${WK[w(d)]}</span></th>`}).join('');
+ const rows=S.map((s,i)=>{const r=P.G[i],nt=r.filter(c=>c==='夜').length,off=r.filter(c=>c==='休').length,wk=r.filter(c=>SH[c]?.w).length;
+  return `<tr><td class="nm"><div class="nmrow"><b>${esc(s.nm)}</b><span class="meta">勤務${wk}日</span></div><div class="meta">${esc(s.role)}・${s.emp}・夜勤${nt}回${s.emp==='常勤'?'・公休'+off:''}</div></td>${Array.from({length:nd},(_,k)=>{const c=r[k+1];return `<td><span class="c ${c==='—'?'z':SH[c]?.k||''}" style="display:block;line-height:34px;text-align:center">${c||''}</span></td>`}).join('')}</tr>`}).join('');
+ const sr=(lab,code)=>`<tr class="sum"><td class="nm">${lab}</td>${Array.from({length:nd},(_,k)=>`<td>${S.filter((s,i)=>(Array.isArray(code)?code:[code]).includes(P.G[i][k+1])).length}</td>`).join('')}</tr>`;
+ return `<h1>過去のシフト</h1><p class="sub">確定済みの過去のシフトを、読み取り専用で見られます。今月のシフト表で職員のセルを選ぶと、前月の同じ曜日の勤務が下の欄に出るので、つくり方の参考にできます。また、前月末の勤務（夜勤・連勤）は、今月の1日からの作成に引き継いでいます。</p>
+ <div class="bar"><label class="tg">対象月 <select id="pm" aria-label="過去のシフトの月">${keys.map(k=>`<option value="${k}" ${k===pastKey?'selected':''}>${k.slice(0,4)}年${+k.slice(5)}月</option>`).join('')}</select></label><span class="chip">読み取り専用</span></div>
+ <div class="card" style="padding:0"><div class="scroll"><table class="grid"><thead><tr><th class="nm">職員</th>${head}</tr></thead><tbody>${rows}${sr('早番','早')}${sr('日中（日勤＋短時間）',['日','短'])}${sr('遅番','遅')}${sr('夜勤','夜')}</tbody></table></div></div>
+ <div class="legend">${Object.entries(SH).map(([c,v])=>`<span><i class="sw c ${v.k}" style="display:inline-block"></i>${c} ${v.t}</span>`).join('')}</div>
+ <p class="hint">表示しているのは見本のデータです。実際の過去分の取込元（KING OF TIME の実績／既存の表）は、要確認事項に入れています。</p>`;
 }
 function vReserve(st){
  const rows=Array.from({length:ND},(_,k)=>{const d=k+1,r=st.days[d].res;return `<tr><td>1/${d}（${WK[wd(d)]}）</td><td>${r.length?r.map((x,j)=>`${j+1}. ${esc(x.s.nm)}`).join('　'):'<b style="color:var(--warn)">0名</b>'}</td><td>${r.length===0?'<span class="chip w">欠員が出たら回らない</span>':r.length<cfg.res?'<span class="chip" style="background:var(--ambbg);color:var(--amb)">枠に不足</span>':'<span class="chip ok">充足</span>'}</td></tr>`}).join('');
@@ -400,15 +444,12 @@ function vAbout(){
  <li>月途中の入社日を反映（入社前は勤務を入れません）</li>
  <li>配置基準：看護職員・生活相談員・入浴日の入浴介助可人数</li>
  <li>KING OF TIME のスケジュール取込用データの出力</li>
- <li>変更履歴</li></ul></div>
+ <li>過去のシフトの参照：過去月の閲覧と、前月の同じ曜日の勤務の表示。前月末の勤務を今月の作成に引き継ぎ</li>
+ <li>変更履歴</li>
+ <li>要確認事項を画面の最上部に折りたたみで表示</li></ul></div>
  <div class="card"><h2>外した機能</h2><p class="hint" style="margin-top:0">既存システムで運用中のため、二重運用を避けて外しました。</p><ul class="del">
  <li>出退勤の打刻（KING OF TIME）</li><li>有給・休暇・時間外の申請と承認（KING OF TIME）</li><li>希望休の申請（希望休は受け付けない運用のため）</li><li>職員マイページ</li><li>給与計算・給与ソフト連携（マネーフォワード）</li><li>勤怠実績・修正、日報</li></ul></div>
- <div class="card"><h2>今後の確認事項</h2><ul>
- <li>公休の作り方・使い方、法定休日の扱い（資料受領後に反映）</li>
- <li>KING OF TIME の取込形式に合わせた列の調整</li>
- <li>マネーフォワード人事管理の資格項目からの取込方法</li>
- <li>現場ヒアリングで決める追加条件（訪問ルートなど）</li>
- <li>全事業所ボードの要否</li></ul>
+ <div class="card"><h2>今後の確認事項</h2><ul>${CONFIRM.map(([a,b])=>`<li>${esc(a)}：${esc(b)}</li>`).join('')}</ul>
  <p class="hint">画面の職員名・数値はすべてサンプルです。</p></div>
  </div>`;
 }
@@ -420,6 +461,7 @@ function drawSheet(){
  el.hidden=false;
  el.innerHTML=`<div class="row"><b>${esc(s.nm)}　1/${sel.d}（${WK[wd(sel.d)]}）　現在：${c||'未設定'}</b><button class="btn" id="b-close">閉じる</button></div>
  <div class="codes">${CODES.map(x=>`<button data-set="${x}" class="c ${SH[x].k}" aria-pressed="${c===x}">${x}</button>`).join('')}</div>
+${PREV?(()=>{const wn=wd(sel.d),ds=Array.from({length:PREV.nd},(_,k)=>k+1).filter(d=>new Date(PREV.y,PREV.m,d).getDay()===wn).slice(-4);return `<p class="hint" style="margin:0 0 6px">前月（${PREV.m+1}月）の${WK[wn]}曜：${ds.map(d=>`${PREV.m+1}/${d} <b>${PREV.G[sel.i][d]||'−'}</b>`).join('　')}</p>`})():''}
  <label class="tg"><input type="checkbox" id="fx" ${fixed.has(k)?'checked':''}>このセルを固定（再作成しても変えない）</label>`;
 }
 
@@ -450,13 +492,16 @@ document.addEventListener('change',e=>{
  else if(t.dataset.ok!=null){const s=S[+t.dataset.ok];t.checked?s.ok.add(t.dataset.c):s.ok.delete(t.dataset.c)}
  else if(t.dataset.sk!=null){S[+t.dataset.sk][t.dataset.k]=t.checked;render()}
  else if(t.dataset.bd!=null){const k=+t.dataset.bd;cfg.bathDays=t.checked?[...cfg.bathDays,k]:cfg.bathDays.filter(x=>x!==k);render()}
+ else if(t.id==='pm'){pastKey=t.value;render()}
  else if(t.id==='soud'){cfg.soudan=t.checked;render()}
 });
 
+document.addEventListener('toggle',e=>{if(e.target.id==='todo')todoOpen=e.target.open},true);
 // 初期状態：作成済みで1/1〜1/7をロック、有給を固定
 G=S.map(()=>Array(ND+1).fill(''));
 PAID.forEach(([i,d])=>{G[i][d]='有';fixed.add(i+'-'+d)});
 log('KING OF TIME から承認済み有給 8件を取り込み');
+buildPasts();
 gen(1,'シフトを自動作成');
 [1,2,3,4,5,6,7].forEach(d=>locked.add(d));log('1/1〜1/7 をロック');
 render();
