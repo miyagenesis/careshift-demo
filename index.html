@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ケアシフト シフト自動作成</title>
+<meta name="claude:search" content="介護施設向けのシフト自動作成デモ画面。月間シフト表を自動作成し、確定した日のロック、セルの固定、指定日以降の再作成、日ごとの予備要員の自動選出、残業時間による偏りの表示ができる。職員マスタの取込、配置基準の設定、勤務予定データの出力、変更履歴の画面がある。勤務表・シフト管理ツールのプロトタイプ。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fbf9f5,#15191a);--card:light-dark(#fff,#1e2426);--line:light-dark(#ebe5da,#2e3537);--soft:light-dark(#f5f1e9,#232a2c);
+--ink:light-dark(#1d2321,#e8ecea);--mute:light-dark(#6b726f,#9aa3a0);
+--ac:light-dark(#1d7f68,#4cc3a3);--acbg:light-dark(#effaf7,#173029);--warn:light-dark(#c4503a,#f08a73);--warnbg:light-dark(#fff1ee,#3a221d);
+--amb:light-dark(#8a6100,#f0c35a);--ambbg:light-dark(#fff4d6,#352c14);
+--s-e:light-dark(#d8eafa,#1d3550);--s-d:light-dark(#d3f3ea,#17392f);--s-l:light-dark(#ffefc7,#3d3216);--s-n:light-dark(#e4def6,#2e2846);--s-a:light-dark(#f1eefa,#24212f);--s-p:light-dark(#ffe0d9,#4a2a24);--s-s:light-dark(#e3f0ee,#203331);--s-x:light-dark(#4a4f4d,#5d6361)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100%}
+aside{background:var(--card);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+.org{font-size:12px;color:var(--mute);padding:0 8px}
+.fac{font-weight:700;padding:0 8px 14px;border-bottom:1px solid var(--line);margin-bottom:10px}
+nav{display:flex;flex-direction:column;gap:2px}
+nav button{display:flex;gap:8px;justify-content:space-between;align-items:center;text-align:left;border:0;background:none;padding:10px 10px;border-radius:9px;min-height:44px}
+nav button[aria-current=true]{background:var(--acbg);color:var(--ac);font-weight:700}
+.badge{font-size:12px;background:var(--warn);color:#fff;border-radius:99px;padding:0 7px;line-height:20px}
+.side-note{margin-top:18px;font-size:12px;color:var(--mute);padding:10px;border-radius:9px;background:var(--soft)}
+main{padding-block:22px 60px;padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:26px;line-height:1.2;margin:0 0 4px}
+h2{font-size:17px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;min-height:44px}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700}
+.btn:disabled{opacity:.45;cursor:default}
+select,input[type=number]{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 10px;min-height:44px;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{font-size:13px;border-radius:99px;padding:4px 10px;background:var(--soft)}
+.chip.w{background:var(--warnbg);color:var(--warn);font-weight:500}
+.chip.ok{background:var(--acbg);color:var(--ac)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+.grid{font-size:12px}
+.grid th,.grid td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;padding:0;height:34px;min-width:30px}
+.grid th.nm,.grid td.nm{position:sticky;left:0;background:var(--card);text-align:left;padding:4px 8px;min-width:150px;z-index:1}
+.grid thead th{font-weight:500;cursor:pointer;background:var(--card);vertical-align:top;padding-top:3px}
+.grid thead th.nm{cursor:default}
+.grid .wk{color:var(--mute);font-size:10px;display:block}
+.grid .hol{color:var(--warn)}
+.grid th.lk{background:var(--soft)}
+.grid th.sel,.grid td.sel{box-shadow:inset 0 0 0 2px var(--ac)}
+.lock{display:block;height:12px;margin:1px auto 0;width:12px;color:var(--mute)}
+.c{width:100%;height:100%;border:0;background:none;font-weight:700;font-size:12px;position:relative;padding:0}
+.c.e{background:var(--s-e)}.c.d{background:var(--s-d)}.c.l{background:var(--s-l)}.c.n{background:var(--s-n)}.c.a{background:var(--s-a);color:var(--mute)}.c.p{background:var(--s-p)}.c.s{background:var(--s-s)}.c.x{background:var(--s-x);color:#fff}.c.r{color:var(--mute);font-weight:400}.c.z{background:var(--soft);color:var(--mute);font-weight:400;font-size:10px}
+.c.f::after{content:"";position:absolute;top:2px;right:2px;width:6px;height:6px;border-radius:50%;background:var(--ac)}
+td.lkc .c{opacity:.75}
+.nmrow{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.nmrow b{font-weight:500;white-space:nowrap}
+.meta{font-size:11px;color:var(--mute);white-space:nowrap}
+.ot{font-size:11px;border-radius:6px;padding:0 5px;white-space:nowrap}
+.ot.hi{background:var(--warn);color:#fff}.ot.mid{background:var(--ambbg);color:var(--amb)}.ot.lo{color:var(--mute)}
+tr.sum td{font-size:11px;font-weight:500;background:var(--bg)}
+tr.sum td.nm{background:var(--bg);font-weight:500}
+td.bad{background:var(--warnbg)!important;color:var(--warn)}
+td.mid{background:var(--ambbg)!important;color:var(--amb)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--mute);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+.al{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto}
+.al li{display:flex;gap:10px;align-items:flex-start;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.al li:last-child{border:0}
+.dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--warn)}
+.dot.m{background:var(--amb)}
+.rk{list-style:none;margin:0 0 12px;padding:0}
+.rk li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.num{width:24px;height:24px;border-radius:50%;background:var(--acbg);color:var(--ac);font-size:12px;font-weight:700;display:grid;place-items:center}
+.res-pick{background:var(--soft);font-weight:400}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgb(0 0 0/.12);padding:14px max(4vw,16px) calc(14px + env(safe-area-inset-bottom,0px));z-index:20}
+.sheet .codes{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.sheet .codes button{width:48px;height:44px;border-radius:10px;border:1px solid var(--line);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+label.tg{display:inline-flex;gap:8px;align-items:center;min-height:44px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--ac)}
+.st{font-size:13px}
+.st th{text-align:left;font-weight:500;color:var(--mute);border-bottom:1px solid var(--line);padding:8px 6px;white-space:nowrap}
+.st td{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:middle}
+.src{font-size:11px;border-radius:5px;padding:1px 6px;background:var(--s-e);white-space:nowrap}
+.src.sys{background:var(--acbg);color:var(--ac)}
+.q{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:5px;padding:0 5px;margin:1px 2px 1px 0;white-space:nowrap}
+.set{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.set .card{margin:0}
+.step{display:flex;align-items:center;gap:8px;margin-top:6px}
+.step button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:18px}
+.step b{min-width:2ch;text-align:center;font-size:20px}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+textarea{width:100%;min-height:220px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--ink)}
+.log{list-style:none;margin:0;padding:0}
+.log li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.log time{color:var(--mute);font-size:13px}
+.chg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.chg ul{margin:0;padding-left:1.2em}
+.chg li{margin:4px 0}
+.del li{color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw}
+@media(max-width:860px){
+ .app{grid-template-columns:minmax(0,1fr)}
+ aside{position:sticky;top:0;height:auto;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line);z-index:10}
+ .fac{padding-bottom:6px;margin-bottom:6px}.side-note{display:none}
+ nav{flex-direction:row;overflow-x:auto}nav button{flex:none}
+ .two{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){.st{font-size:12px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="app">
+<aside>
+ <div class="org">社会福祉法人 ひなた福祉会</div>
+ <div class="fac">特別養護老人ホーム あおばの郷</div>
+ <nav id="nav"></nav>
+ <div class="side-note">打刻・各種申請は KING OF TIME、給与はマネーフォワードで運用します。本システムはシフト作成に特化しています。</div>
+</aside>
+<main id="main"></main>
+</div>
+<div id="sheet" class="sheet" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+{
+const Y=2027,M=0,ND=31;
+const HOL={1:'元日',11:'成人の日'};
+const WK=['日','月','火','水','木','金','土'];
+const wd=d=>new Date(Y,M,d).getDay();
+const SH={早:{k:'e',t:'07:00–16:00',w:1},日:{k:'d',t:'09:00–18:00',w:1},遅:{k:'l',t:'12:00–21:00',w:1},夜:{k:'n',t:'16:30–翌09:30',w:1},短:{k:'s',t:'09:00–14:00',w:1},明:{k:'a',t:'夜勤明け',w:0},休:{k:'r',t:'公休',w:0},有:{k:'p',t:'有給（KOT承認済み）',w:0},欠:{k:'x',t:'欠勤',w:0}};
+const CODES=['早','日','遅','夜','短','休','有','欠'];
+
+// 職員（サンプル）。資格・入社日はマネーフォワード人事管理から取込、勤務帯・スキルは本システムで設定
+const S=[
+['E1001','佐藤 美咲','介護福祉士','常勤','早日遅夜',1,0,['介護福祉士','実務者研修'],'2015/04/01',3.2,24],
+['E1002','鈴木 健太','介護福祉士','常勤','早日遅夜',1,1,['介護福祉士'],'2019/04/01',6.5,12],
+['E1003','高橋 由美','介護福祉士','常勤','早日遅夜',1,0,['介護福祉士','防火管理者'],'2014/04/01',2.1,31],
+['E1004','田中 大輔','介護福祉士','常勤','早日遅夜',0,1,['介護福祉士'],'2019/04/01',8.4,9],
+['E1005','伊藤 真理','介護福祉士','常勤','早日遅夜',1,1,['介護福祉士'],'2019/04/01',4.0,15],
+['E1006','渡辺 翔','介護職員','常勤','早日遅夜',0,1,['初任者研修'],'2022/04/01',5.7,21],
+['E1007','山本 彩香','介護福祉士','常勤','早日遅夜',1,0,['介護福祉士'],'2018/04/01',1.6,7],
+['E1008','中村 拓海','介護職員','常勤','早日遅夜',1,1,['実務者研修'],'2021/04/01',9.8,11],
+['E1009','小林 優子','介護福祉士','常勤','早日遅夜',1,0,['介護福祉士'],'2017/04/01',3.5,18],
+['E1010','加藤 蓮','介護職員','常勤','早日遅夜',0,0,['初任者研修'],'2023/04/01',7.2,5],
+['E1011','吉田 恵','介護福祉士','常勤','早日遅夜',1,0,['介護福祉士'],'2016/04/01',2.8,14],
+['E1012','山田 悠斗','介護職員','常勤','早日遅夜',0,1,['初任者研修'],'2023/10/01',6.1,8],
+['E1013','グエン ティ ハン','介護職員','常勤','早日遅夜',1,0,['介護福祉士実務者研修'],'2022/10/01',4.4,10],
+['E1014','松本 愛','介護福祉士','常勤','早日遅夜',1,0,['介護福祉士'],'2020/04/01',5.0,16],
+['E1015','ラマ ビシュヌ','介護職員','常勤','早日遅夜',0,0,['初任者研修'],'2023/04/01',3.9,6],
+['E1016','井上 久美子','看護師','常勤','早日遅',0,0,['看護師'],'2012/04/01',2.4,19],
+['E1017','木村 隆','看護師','常勤','早日遅',0,0,['看護師'],'2018/04/01',6.8,13],
+['E1018','林 千春','看護師','パート','日短',0,0,['准看護師'],'2020/09/01',1.2,0],
+['E1019','清水 和子','介護職員','パート','日短',1,0,['初任者研修'],'2019/06/01',1.9,0],
+['E1020','森 美智代','介護職員','パート','日短',1,0,['初任者研修'],'2021/02/01',3.3,0],
+['E1021','斎藤 直美','介護職員','パート','早日短',0,0,['初任者研修'],'2022/05/01',2.6,0],
+['E1022','福田 洋子','介護福祉士','パート','日短',1,0,['介護福祉士'],'2018/11/01',4.8,0],
+['E1023','原田 智子','生活相談員','常勤','日',0,1,['社会福祉士','介護支援専門員'],'2016/04/01',5.5,4],
+['E1024','岡田 さくら','介護職員','パート','日短',1,0,['初任者研修'],'2027/01/15',2.2,0]
+].map(r=>({id:r[0],nm:r[1],role:r[2],emp:r[3],ok:new Set([...r[4]]),bath:!!r[5],drive:!!r[6],q:r[7],join:r[8],km:r[9],ot:r[10]}));
+const joinDay=s=>{const [y,m,d]=s.join.split('/').map(Number);return (y===Y&&m===M+1)?d:((y>Y||(y===Y&&m>M+1))?99:1)};
+
+let cfg={e:3,d:3,l:3,n:2,bathDays:[1,2,4,5],bath:2,nurse:1,soudan:true,res:2,off:9};
+let G=[],fixed=new Set(),locked=new Set(),seed=7,sel=null,view='shift',hist=[],undo=[],mfAt='2026/12/16 18:05';
+
+const now=()=>{const t=new Date();return `${t.getMonth()+1}/${t.getDate()} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`};
+const log=m=>hist.unshift({t:now(),m});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let rs=1;const rnd=()=>{rs=(rs*16807)%2147483647;return rs/2147483647};
+const toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600)};
+const snap=()=>undo.push(JSON.stringify({G,fixed:[...fixed],locked:[...locked]}));
+
+// KING OF TIME で承認済みの有給を固定セルとして取り込み（サンプル）
+const PAID=[[1,8],[1,9],[4,20],[9,13],[11,27],[16,22],[19,6],[19,7]];
+
+function gen(fromDay,label){
+ rs=seed;
+ if(!G.length)G=S.map(()=>Array(ND+1).fill(''));
+ const keep=d=>locked.has(d)||d<fromDay;
+ for(let i=0;i<S.length;i++)for(let d=1;d<=ND;d++)if(!keep(d)&&!fixed.has(i+'-'+d))G[i][d]='';
+ const tgt=s=>s.emp==='常勤'?ND-cfg.off:14;
+ for(let d=1;d<=ND;d++){
+  if(keep(d))continue;
+  const w=wd(d),hol=!!HOL[d];
+  const free=[];
+  S.forEach((s,i)=>{
+   if(fixed.has(i+'-'+d))return;
+   if(d<joinDay(s)){G[i][d]='—';return}
+   const p1=G[i][d-1]||'',p2=G[i][d-2]||'';
+   if(p1==='夜'){G[i][d]='明';return}
+   if(p1==='明'&&p2==='夜'){G[i][d]='休';return}
+   let run=0;for(let k=d-1;k>=1&&SH[G[i][k]]?.w;k--)run++;
+   const left=ND-d+1;
+   // 残りの日に固定済みの公休があれば数に入れる
+   const offFix=G[i].slice(d+1).filter((c,k)=>c==='休'&&fixed.has(i+'-'+(d+1+k))).length;
+   if(s.emp==='常勤'){
+    const offLeft=cfg.off-G[i].slice(1,d).filter(c=>c==='休').length-offFix;
+    if(run>=5){G[i][d]='休';return}
+    // 残りの公休が残り日数以上なら原則休み。ただし基準を満たせない時だけ入れる
+    free.push({i,s,offLeft,left,score:offLeft/left+Math.max(0,offLeft/left-cfg.off/ND)*6+(offLeft>=left?10:0)+s.ot/200+rnd()*.3});
+   }else{
+    const need=tgt(s)-G[i].slice(1,d).filter(c=>SH[c]?.w).length;
+    if(run>=5||need<=0){G[i][d]='休';return}
+    free.push({i,s,need,left,score:1-need/left+rnd()*.3});
+   }
+  });
+  free.sort((a,b)=>a.score-b.score);
+  const take=(code,n,pred=()=>true)=>{
+   for(let k=0;k<free.length&&n>0;k++){const f=free[k];if(f.used||!f.s.ok.has(code==='短'?'短':code)||!pred(f))continue;
+    if(code==='夜'){const nx=d+1;if(nx<=ND&&(fixed.has(f.i+'-'+nx)||locked.has(nx)))continue;const nights=G[f.i].filter(c=>c==='夜').length;if(nights>=5)continue}
+    G[f.i][d]=code;f.used=true;n--}
+   return n;
+  };
+  const cnt=c=>S.filter((s,i)=>G[i][d]===c).length;
+  take('夜',cfg.n-cnt('夜'));
+  const isDay=c=>['早','日','短'].includes(c);
+  const nurseCnt=()=>S.filter((s,i)=>/看護/.test(s.role)&&['早','日','遅','短'].includes(G[i][d])).length;
+  if(nurseCnt()<cfg.nurse)take('日',cfg.nurse-nurseCnt(),f=>/看護/.test(f.s.role));
+  if(cfg.soudan&&w>0&&w<6&&!hol&&!S.some((s,i)=>s.role==='生活相談員'&&G[i][d]))take('日',1,f=>f.s.role==='生活相談員');
+  const bathDay=cfg.bathDays.includes(w);
+  const bathCnt=()=>S.filter((s,i)=>s.bath&&isDay(G[i][d])).length;
+  if(bathDay&&bathCnt()<cfg.bath)take('早',cfg.bath-bathCnt(),f=>f.s.bath&&f.s.role!=='看護師');
+  take('早',cfg.e-cnt('早'),f=>!/看護|相談/.test(f.s.role));
+  take('遅',cfg.l-cnt('遅'),f=>!/相談/.test(f.s.role));
+  const dayCnt=()=>cnt('日')+cnt('短');
+  take('日',cfg.d-dayCnt(),f=>f.s.emp==='常勤'&&!/看護|相談/.test(f.s.role));
+  take('短',cfg.d-dayCnt(),f=>f.s.emp==='パート');
+  // 基準を満たした後の残り：公休を使い切った常勤と、勤務日数が足りないパートは日中に追加で入れる
+  free.forEach(f=>{if(f.used)return;
+   const extra=['日','短','早','遅'].find(c=>f.s.ok.has(c));
+   if(f.s.emp==='常勤'&&f.offLeft<=0&&extra)G[f.i][d]=extra;
+   else if(f.s.emp!=='常勤'&&f.need/f.left>=0.45&&extra)G[f.i][d]=f.s.ok.has('短')?'短':extra;
+   else G[f.i][d]='休'});
+ }
+ log(label);
+}
+
+function stats(){
+ const days=[];
+ for(let d=1;d<=ND;d++){
+  const w=wd(d),col=S.map((s,i)=>G[i][d]);
+  const c=x=>col.filter(v=>v===x).length;
+  const dayc=c('日')+c('短');
+  const bath=S.filter((s,i)=>s.bath&&['早','日','短'].includes(col[i])).length;
+  const nurse=S.filter((s,i)=>/看護/.test(s.role)&&['早','日','遅','短'].includes(col[i])).length;
+  const soud=S.some((s,i)=>s.role==='生活相談員'&&SH[col[i]]?.w);
+  const res=reserves(d);
+  days[d]={e:c('早'),d:dayc,l:c('遅'),n:c('夜'),bath,nurse,soud,res,bathDay:cfg.bathDays.includes(w),wk:w>0&&w<6&&!HOL[d]};
+ }
+ const al=[];
+ for(let d=1;d<=ND;d++){const x=days[d],lb=`1/${d}（${WK[wd(d)]}）`;
+  [['早','e'],['日中','d'],['遅','l'],['夜勤','n']].forEach(([n,k])=>{if(x[k]<cfg[k])al.push({d,lv:2,t:`${lb} ${n}が${cfg[k]-x[k]}名不足`})});
+  if(x.nurse<cfg.nurse)al.push({d,lv:2,t:`${lb} 看護職員の配置がありません`});
+  if(cfg.soudan&&x.wk&&!x.soud)al.push({d,lv:2,t:`${lb} 生活相談員の配置がありません`});
+  if(x.bathDay&&x.bath<cfg.bath)al.push({d,lv:2,t:`${lb} 入浴介助可の職員が${cfg.bath-x.bath}名不足（入浴日）`});
+  if(cfg.res&&x.res.length===0)al.push({d,lv:1,t:`${lb} 予備要員が0名。欠員が出ると回りません`});
+ }
+ S.forEach((s,i)=>{if(s.emp!=='常勤')return;const o=G[i].filter(c=>c==='休').length;if(o!==cfg.off)al.push({d:null,lv:1,t:`${s.nm}さん：公休が${o}日（基準${cfg.off}日）。手作業で調整してください`})});
+ S.forEach(s=>{if(s.ot>=30)al.push({d:null,lv:1,t:`${s.nm}さん：今月の残業が${s.ot}時間（KOT実績）。優先度を下げて割り当てています`})});
+ return {days,al};
+}
+function reserves(d){
+ const out=[];
+ S.forEach((s,i)=>{const c=G[i][d];if(c!=='休')return;if(G[i][d-1]==='明')return;if(!['早','日','遅','短'].some(x=>s.ok.has(x)))return;if(d<joinDay(s))return;out.push({i,s})});
+ out.sort((a,b)=>a.s.ot-b.s.ot||a.s.km-b.s.km);
+ return out.slice(0,cfg.res);
+}
+
+const NAV=[['shift','シフト表'],['reserve','予備要員'],['staff','職員マスタ'],['rules','配置基準'],['kot','KOT出力'],['hist','変更履歴'],['about','今回の更新内容']];
+function render(){
+ const st=stats();
+ document.getElementById('nav').innerHTML=NAV.map(([k,n])=>`<button data-v="${k}" aria-current="${view===k}"><span>${n}</span>${k==='shift'&&st.al.length?`<span class="badge">${st.al.length}</span>`:''}</button>`).join('');
+ const m=document.getElementById('main');
+ m.innerHTML=({shift:vShift,reserve:vReserve,staff:vStaff,rules:vRules,kot:vKot,hist:vHist,about:vAbout})[view](st);
+ if(view==='shift')drawSheet();else document.getElementById('sheet').hidden=true;
+}
+
+const lockSvg=on=>on?`<svg class="lock" viewBox="0 0 12 12" aria-label="ロック中"><rect x="2" y="5.5" width="8" height="6" rx="1.2" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`:'';
+const otCls=v=>v>=30?'hi':v>=20?'mid':'lo';
+
+function vShift(st){
+ const {days,al}=st;
+ const short=new Set(al.filter(a=>a.lv===2).map(a=>a.d)).size;
+ const head=Array.from({length:ND},(_,k)=>{const d=k+1,w=wd(d);return `<th data-day="${d}" class="${locked.has(d)?'lk':''} ${sel?.d===d?'sel':''}" title="クリックでこの日をロック／解除"><span class="${w===0||HOL[d]?'hol':''}">${d}</span><span class="wk ${w===0||HOL[d]?'hol':''}">${WK[w]}</span>${lockSvg(locked.has(d))}</th>`}).join('');
+ const rows=S.map((s,i)=>`<tr><td class="nm"><div class="nmrow"><b>${esc(s.nm)}</b><span class="ot ${otCls(s.ot)}" title="今月の残業（KING OF TIME 実績）">${s.emp==='常勤'?s.ot+'h':'—'}</span></div><div class="meta">${esc(s.role)}・${s.emp}${s.emp==='常勤'?(o=>`・<span style="${o!==cfg.off?'color:var(--amb);font-weight:700':''}">公休${o}</span>`)(G[i].filter(c=>c==='休').length):''}${joinDay(s)>1&&joinDay(s)<99?`・1/${joinDay(s)}入社`:''}</div></td>${Array.from({length:ND},(_,k)=>{const d=k+1,c=G[i][d],f=fixed.has(i+'-'+d);return `<td class="${locked.has(d)?'lkc':''} ${sel&&sel.i===i&&sel.d===d?'sel':''}"><button class="c ${c==='—'?'z':SH[c]?.k||''} ${f?'f':''}" data-i="${i}" data-d="${d}" aria-label="${esc(s.nm)} 1月${d}日 ${c||'未設定'}">${c==='休'?'休':c||''}</button></td>`}).join('')}</tr>`).join('');
+ const sr=(lab,fn,cls)=>`<tr class="sum"><td class="nm">${lab}</td>${Array.from({length:ND},(_,k)=>{const d=k+1,[v,state]=fn(days[d],d);return `<td class="${state||''}">${v}</td>`}).join('')}</tr>`;
+ const req=(k)=>(x)=>[x[k],x[k]<cfg[k]?'bad':''];
+ return `<h1>シフト表 2027年1月</h1>
+ <p class="sub">自動作成 → 問題ない日をロック → 残りを再作成、を繰り返して仕上げます。確定後の大きな変更は「指定日以降を再作成」で対応します。</p>
+ <div class="bar">
+  <button class="btn pri" id="b-gen">ロックしていない日を再作成</button>
+  <label class="tg">開始日 <select id="from" aria-label="再作成の開始日">${Array.from({length:ND},(_,k)=>`<option value="${k+1}">1/${k+1}</option>`).join('')}</select></label>
+  <button class="btn" id="b-from">指定日以降を再作成</button>
+  <button class="btn" id="b-lockall">全日ロック解除</button>
+  <button class="btn" id="b-undo" ${undo.length?'':'disabled'}>元に戻す</button>
+ </div>
+ <div class="chips">
+  <span class="chip ${short?'w':'ok'}">人員・配置の不足 ${short}日</span>
+  <span class="chip ${al.filter(a=>a.lv===1&&a.d).length?'w':'ok'}">予備要員0名の日 ${al.filter(a=>a.lv===1&&a.d).length}日</span>
+  <span class="chip">ロック中 ${locked.size}日</span>
+  <span class="chip">固定セル ${fixed.size}件</span>
+ </div>
+ <div class="card" style="padding:0"><div class="scroll"><table class="grid"><thead><tr><th class="nm">職員 ／ 今月残業(KOT)</th>${head}</tr></thead><tbody>${rows}
+ ${sr('早番',req('e'))}${sr('日中（日勤＋短時間）',req('d'))}${sr('遅番',req('l'))}${sr('夜勤',req('n'))}
+ ${sr('看護職員',x=>[x.nurse,x.nurse<cfg.nurse?'bad':''])}
+ ${sr('入浴介助可（日中）',x=>[x.bathDay?x.bath:'·',x.bathDay&&x.bath<cfg.bath?'bad':''])}
+ ${sr('生活相談員',x=>[x.wk?(x.soud?'○':'×'):'·',cfg.soudan&&x.wk&&!x.soud?'bad':''])}
+ ${sr('予備要員',x=>[x.res.length,cfg.res?(x.res.length===0?'bad':x.res.length<cfg.res?'mid':''):''])}
+ </tbody></table></div></div>
+ <div class="legend">${Object.entries(SH).map(([c,v])=>`<span><i class="sw c ${v.k}" style="display:inline-block"></i>${c} ${v.t}</span>`).join('')}<span><i class="sw" style="background:var(--ac);border-radius:50%;width:8px;height:8px"></i>固定セル（再作成しても変えない）</span><span><span class="ot hi">30h</span>残業30時間以上</span></div>
+ <div class="two" style="margin-top:16px">
+  <div class="card"><h2>要対応アラート（${al.length}件）</h2>${al.length?`<ul class="al">${al.map(a=>`<li data-goto="${a.d??''}"><span class="dot ${a.lv===1?'m':''}"></span><span>${esc(a.t)}</span></li>`).join('')}</ul>`:'<p class="empty">アラートはありません。</p>'}</div>
+  <div class="card">${resPanel(sel?.d??17,days)}</div>
+ </div>`;
+}
+function resPanel(d,days){
+ const r=reserves(d);
+ const working=S.map((s,i)=>({s,i,c:G[i][d]})).filter(x=>['早','日','遅','短'].includes(x.c));
+ return `<h2>1/${d}（${WK[wd(d)]}）の予備要員</h2>
+ <p class="hint" style="margin:0 0 8px">その日に休みで、日中帯に入れる職員を「残業が少ない順 → 自宅から近い順」で並べています。日付の列をクリックすると切り替わります。</p>
+ ${r.length?`<ol class="rk">${r.map((x,k)=>`<li><span class="num">${k+1}</span><span>${esc(x.s.nm)}<br><span class="meta">${esc(x.s.role)}・自宅から${x.s.km}km</span></span><span class="ot ${otCls(x.s.ot)}">${x.s.emp==='常勤'?'残業'+x.s.ot+'h':'パート'}</span></li>`).join('')}</ol>`:`<p class="empty" style="color:var(--warn)">予備要員がいません。欠員が出ると基準を満たせません。</p>`}
+ <div class="row" style="justify-content:flex-start"><select id="absent" aria-label="欠勤する職員"><option value="">急な欠勤が出た職員を選択</option>${working.map(x=>`<option value="${x.i}">${esc(x.s.nm)}（${x.c}）</option>`).join('')}</select>
+ <button class="btn pri" id="b-absent" data-d="${d}" ${r.length?'':'disabled'}>欠勤を登録して予備1位を割当</button></div>`;
+}
+function vReserve(st){
+ const rows=Array.from({length:ND},(_,k)=>{const d=k+1,r=st.days[d].res;return `<tr><td>1/${d}（${WK[wd(d)]}）</td><td>${r.length?r.map((x,j)=>`${j+1}. ${esc(x.s.nm)}`).join('　'):'<b style="color:var(--warn)">0名</b>'}</td><td>${r.length===0?'<span class="chip w">欠員が出たら回らない</span>':r.length<cfg.res?'<span class="chip" style="background:var(--ambbg);color:var(--amb)">枠に不足</span>':'<span class="chip ok">充足</span>'}</td></tr>`}).join('');
+ return `<h1>予備要員</h1><p class="sub">各日 ${cfg.res}名の予備枠を設定しています（配置基準で変更可）。順位は「今月の残業時間（KING OF TIME）が少ない順」、同じなら「自宅から近い順」です。管理者層への突発対応の偏りを防ぎます。</p>
+ <div class="card"><div class="scroll"><table class="st stack"><thead><tr><th>日付</th><th>予備要員（優先順）</th><th>状態</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+function vStaff(){
+ const sh=['早','日','遅','夜','短'];
+ return `<h1>職員マスタ</h1>
+ <p class="sub">職員情報・資格・入社日は<b>マネーフォワード人事管理</b>から取り込みます（二重入力なし）。勤務できる時間帯と、業務に必須のスキル（入浴介助・送迎）だけを本システムで設定します。</p>
+ <div class="bar"><button class="btn pri" id="b-mf">マネーフォワード人事管理から再取込</button><span class="meta">最終取込：${mfAt}（${S.length}名）</span></div>
+ <div class="card"><div class="scroll"><table class="st stack"><thead><tr><th>職員</th><th>職種・雇用 <span class="src">MF取込</span></th><th>資格 <span class="src">MF取込</span></th><th>入社日 <span class="src">MF取込</span></th><th>勤務可能帯 <span class="src sys">本システム</span></th><th>スキル <span class="src sys">本システム</span></th><th>今月残業 <span class="src">KOT</span></th></tr></thead><tbody>
+ ${S.map((s,i)=>`<tr><td><b>${esc(s.nm)}</b><br><span class="meta">${s.id}</span></td><td>${esc(s.role)}・${s.emp}</td><td>${s.q.map(q=>`<span class="q">${esc(q)}</span>`).join('')}</td><td>${s.join}</td>
+ <td>${sh.map(c=>`<label class="tg" style="min-height:32px;margin-right:6px"><input type="checkbox" data-ok="${i}" data-c="${c}" ${s.ok.has(c)?'checked':''}>${c}</label>`).join('')}</td>
+ <td><label class="tg" style="min-height:32px;margin-right:8px"><input type="checkbox" data-sk="${i}" data-k="bath" ${s.bath?'checked':''}>入浴</label><label class="tg" style="min-height:32px"><input type="checkbox" data-sk="${i}" data-k="drive" ${s.drive?'checked':''}>送迎</label></td>
+ <td><span class="ot ${otCls(s.ot)}">${s.emp==='常勤'?s.ot+'h':'—'}</span></td></tr>`).join('')}
+ </tbody></table></div></div>
+ <p class="hint">条件は増やしすぎると作成結果が不安定になるため、勤務帯とスキル2項目に絞っています。追加する条件は現場ヒアリングで決めます。</p>`;
+}
+const stepper=(k,lab,hint,min=0,max=9)=>`<div class="card"><b>${lab}</b><div class="step"><button data-st="${k}" data-v="-1" aria-label="${lab}を減らす" ${cfg[k]<=min?'disabled':''}>−</button><b>${cfg[k]}</b><button data-st="${k}" data-v="1" aria-label="${lab}を増やす" ${cfg[k]>=max?'disabled':''}>＋</button><span class="meta">名</span></div><p class="hint">${hint}</p></div>`;
+function vRules(){
+ return `<h1>配置基準</h1><p class="sub">事業所ごとの必要人数です。ここを満たさない日はシフト表とアラートに表示されます。変更後は「再作成」で反映します。</p>
+ <div class="set">
+ ${stepper('e','早番','07:00–16:00')}${stepper('d','日中','日勤＋短時間の合計')}${stepper('l','遅番','12:00–21:00')}${stepper('n','夜勤','16:30–翌09:30',1,4)}
+ ${stepper('nurse','看護職員（日中）','毎日の最低配置',0,3)}${stepper('bath','入浴介助可（入浴日の日中）','入浴介助スキルを持つ職員',0,5)}
+ ${stepper('res','予備要員の枠','1日あたり。0名の日は赤く表示',0,3)}${stepper('off','常勤の公休日数','1か月あたり（法定休日の扱いは資料受領後に反映）',6,12)}
+ <div class="card"><b>入浴日</b><div class="row" style="justify-content:flex-start;margin-top:6px">${WK.map((w,k)=>`<label class="tg" style="margin-right:6px"><input type="checkbox" data-bd="${k}" ${cfg.bathDays.includes(k)?'checked':''}>${w}</label>`).join('')}</div></div>
+ <div class="card"><b>生活相談員</b><label class="tg"><input type="checkbox" id="soud" ${cfg.soudan?'checked':''}>平日は1名以上配置する</label></div>
+ </div>`;
+}
+function kotCsv(){
+ const L=['従業員コード,氏名,日付,勤務パターン,開始,終了'];
+ S.forEach((s,i)=>{for(let d=1;d<=ND;d++){const c=G[i][d];if(!c||c==='—')continue;const t=SH[c].t.match(/(\d\d:\d\d)–(?:翌)?(\d\d:\d\d)/);L.push([s.id,s.nm,`2027/01/${String(d).padStart(2,'0')}`,c,t?t[1]:'',t?t[2]:''].join(','))}});
+ return L.join('\n');
+}
+function vKot(){
+ const csv=kotCsv();
+ return `<h1>KING OF TIME 取込データ</h1><p class="sub">確定したシフトを KING OF TIME のスケジュール取込用データとして出力します。列の並びは仮で、貴社の KING OF TIME の取込形式に合わせて調整します。</p>
+ <div class="bar"><button class="btn pri" id="b-copy">データをコピー</button><span class="meta">${csv.split('\n').length-1}行（${S.length}名 × 31日）</span></div>
+ <div class="card"><textarea id="csv" readonly aria-label="取込データ">${esc(csv)}</textarea></div>`;
+}
+function vHist(){
+ return `<h1>変更履歴</h1><p class="sub">作成・再作成・ロック・固定・欠勤対応の操作を記録します。確定後に変更した内容を職員へ周知する際の確認に使います。</p>
+ <div class="card">${hist.length?`<ul class="log">${hist.map(h=>`<li><time>${h.t}</time><span>${esc(h.m)}</span></li>`).join('')}</ul>`:'<p class="empty">まだ履歴はありません。</p>'}</div>`;
+}
+function vAbout(){
+ return `<h1>今回の更新内容</h1><p class="sub">2026年11月24日の打ち合わせ内容を反映し、シフト自動作成に特化した構成に見直しました。</p>
+ <div class="chg">
+ <div class="card"><h2>追加・変更した機能</h2><ul>
+ <li>日ごとのロック：確定した日を自動作成の対象外にします</li>
+ <li>指定日以降の再作成：月の途中の大きな変更に対応します</li>
+ <li>セルの固定：「ここは変えない」を条件として加え、再作成で別のシフトを出します</li>
+ <li>予備要員：各日に1〜2名を優先順で選出。0名の日は赤で表示します</li>
+ <li>欠勤時の自動割当：予備1位をその枠に入れます</li>
+ <li>残業時間の表示：KING OF TIME の実績を表示し、多い職員は割当の優先度を下げます（30時間以上は赤）</li>
+ <li>職員情報はマネーフォワード人事管理から取込。本システムでの設定は勤務帯とスキル（入浴・送迎）のみ</li>
+ <li>月途中の入社日を反映（入社前は勤務を入れません）</li>
+ <li>配置基準：看護職員・生活相談員・入浴日の入浴介助可人数</li>
+ <li>KING OF TIME のスケジュール取込用データの出力</li>
+ <li>変更履歴</li></ul></div>
+ <div class="card"><h2>外した機能</h2><p class="hint" style="margin-top:0">既存システムで運用中のため、二重運用を避けて外しました。</p><ul class="del">
+ <li>出退勤の打刻（KING OF TIME）</li><li>有給・休暇・時間外の申請と承認（KING OF TIME）</li><li>希望休の申請（希望休は受け付けない運用のため）</li><li>職員マイページ</li><li>給与計算・給与ソフト連携（マネーフォワード）</li><li>勤怠実績・修正、日報</li></ul></div>
+ <div class="card"><h2>今後の確認事項</h2><ul>
+ <li>公休の作り方・使い方、法定休日の扱い（資料受領後に反映）</li>
+ <li>KING OF TIME の取込形式に合わせた列の調整</li>
+ <li>マネーフォワード人事管理の資格項目からの取込方法</li>
+ <li>現場ヒアリングで決める追加条件（訪問ルートなど）</li>
+ <li>全事業所ボードの要否</li></ul>
+ <p class="hint">画面の職員名・数値はすべてサンプルです。</p></div>
+ </div>`;
+}
+
+function drawSheet(){
+ const el=document.getElementById('sheet');
+ if(!sel||sel.i==null){el.hidden=true;return}
+ const s=S[sel.i],k=sel.i+'-'+sel.d,c=G[sel.i][sel.d];
+ el.hidden=false;
+ el.innerHTML=`<div class="row"><b>${esc(s.nm)}　1/${sel.d}（${WK[wd(sel.d)]}）　現在：${c||'未設定'}</b><button class="btn" id="b-close">閉じる</button></div>
+ <div class="codes">${CODES.map(x=>`<button data-set="${x}" class="c ${SH[x].k}" aria-pressed="${c===x}">${x}</button>`).join('')}</div>
+ <label class="tg"><input type="checkbox" id="fx" ${fixed.has(k)?'checked':''}>このセルを固定（再作成しても変えない）</label>`;
+}
+
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button,li[data-goto],th[data-day]');if(!t)return;
+ if(t.dataset.v&&t.closest('nav')){view=t.dataset.v;sel=null;render();window.scrollTo(0,0);return}
+ if(t.matches('th[data-day]')){const d=+t.dataset.day;snap();locked.has(d)?(locked.delete(d),log(`1/${d} のロックを解除`)):(locked.add(d),log(`1/${d} をロック`));sel={d};render();return}
+ if(t.dataset.i!=null&&t.classList.contains('c')){sel={i:+t.dataset.i,d:+t.dataset.d};render();return}
+ if(t.dataset.goto!=null){const d=+t.dataset.goto;if(d){sel={d};render()}return}
+ if(t.dataset.set){snap();const k=sel.i+'-'+sel.d;G[sel.i][sel.d]=t.dataset.set;fixed.add(k);log(`${S[sel.i].nm} 1/${sel.d} を「${t.dataset.set}」に変更（固定）`);render();return}
+ if(t.dataset.st){cfg[t.dataset.st]+= +t.dataset.v;render();return}
+ switch(t.id){
+  case 'b-gen':snap();seed=(seed*48271)%2147483647;gen(1,`ロックしていない日を再作成（ロック${locked.size}日・固定${fixed.size}件を維持）`);sel=null;render();toast('再作成しました');break;
+  case 'b-from':{const f=+document.getElementById('from').value;snap();seed=(seed*48271)%2147483647;gen(f,`1/${f} 以降を再作成`);sel=null;render();toast(`1/${f} 以降を再作成しました`);break}
+  case 'b-lockall':snap();locked.clear();log('全日のロックを解除');render();break;
+  case 'b-undo':{const u=undo.pop();if(u){const o=JSON.parse(u);G=o.G;fixed=new Set(o.fixed);locked=new Set(o.locked);log('直前の操作を取り消し');render()}break}
+  case 'b-close':sel=null;render();break;
+  case 'b-absent':{const v=document.getElementById('absent').value,d=+t.dataset.d;if(v===''){toast('欠勤する職員を選んでください');break}
+   const i=+v,code=G[i][d],r=reserves(d)[0];if(!r)break;snap();G[i][d]='欠';fixed.add(i+'-'+d);G[r.i][d]=code;fixed.add(r.i+'-'+d);
+   log(`1/${d} ${S[i].nm}さん欠勤 → 予備1位の${r.s.nm}さんを「${code}」に割当`);sel={d};render();toast(`${r.s.nm}さんを${code}に割り当てました`);break}
+  case 'b-mf':mfAt=now().replace(/^/,'2026/');log('マネーフォワード人事管理から職員情報を再取込');render();toast('再取込しました（デモ）');break;
+  case 'b-copy':navigator.clipboard?.writeText(kotCsv()).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした。欄から選択してコピーしてください'));break;
+ }
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.id==='fx'){snap();const k=sel.i+'-'+sel.d;t.checked?(fixed.add(k),log(`${S[sel.i].nm} 1/${sel.d} を固定`)):(fixed.delete(k),log(`${S[sel.i].nm} 1/${sel.d} の固定を解除`));render()}
+ else if(t.dataset.ok!=null){const s=S[+t.dataset.ok];t.checked?s.ok.add(t.dataset.c):s.ok.delete(t.dataset.c)}
+ else if(t.dataset.sk!=null){S[+t.dataset.sk][t.dataset.k]=t.checked;render()}
+ else if(t.dataset.bd!=null){const k=+t.dataset.bd;cfg.bathDays=t.checked?[...cfg.bathDays,k]:cfg.bathDays.filter(x=>x!==k);render()}
+ else if(t.id==='soud'){cfg.soudan=t.checked;render()}
+});
+
+// 初期状態：作成済みで1/1〜1/7をロック、有給を固定
+G=S.map(()=>Array(ND+1).fill(''));
+PAID.forEach(([i,d])=>{G[i][d]='有';fixed.add(i+'-'+d)});
+log('KING OF TIME から承認済み有給 8件を取り込み');
+gen(1,'シフトを自動作成');
+[1,2,3,4,5,6,7].forEach(d=>locked.add(d));log('1/1〜1/7 をロック');
+render();
+}
+</script>
+
+</body>
+</html>
